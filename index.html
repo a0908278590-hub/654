@@ -1,0 +1,2166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>RehabStep 1–10</title>
+  <!-- PWA 全螢幕設定：加到主畫面時以獨立視窗開啟，隱藏瀏覽器網址列 -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="RehabStep 1–10" />
+  <meta name="theme-color" content="#F6F6F4" />
+
+  <script>
+    // 依據 RehabStep.png 精準色彩 (#EA652C) 與幾何比例生成高解析 PNG 桌面圖示並同步注入 Favicon、Apple Touch Icon 與 Web App Manifest
+    (function () {
+      try {
+        // 1. 生成數學超橢圓（Superellipse, |x|^3.85 + |y|^3.85 = 1）滿幅外框路徑，與 RehabStep.png 輪廓完全一致
+        function buildSuperellipsePath(cx, cy, rx, ry, n, steps) {
+          const pts = [];
+          for (let i = 0; i < steps; i++) {
+            const theta = (i / steps) * Math.PI * 2;
+            const cosT = Math.cos(theta);
+            const sinT = Math.sin(theta);
+            const x = cx + rx * Math.sign(cosT) * Math.pow(Math.abs(cosT), 2 / n);
+            const y = cy + ry * Math.sign(sinT) * Math.pow(Math.abs(sinT), 2 / n);
+            pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`);
+          }
+          return pts.join(' ') + ' Z';
+        }
+
+        const squirclePath = buildSuperellipsePath(256, 256, 254, 254, 3.85, 200);
+
+        // 2. 精準還原 RehabStep.png 白色幾何「R」與右側三階梯橫槓：
+        //    - 左側垂直主幹：x = 156..211, y = 128..383
+        //    - 上方橫梁與圓弧碗部：y = 128..286，內孔 x = 211..314, y = 174..242
+        //    - 右下斜腳由橫梁中段延伸至平底腳掌 (x = 323..381, y = 383)
+        //    - 三道等厚階梯橫槓依序向右遞增 (x_right = 345, 360, 375)，底部平底腳掌略突出形成內縮缺口
+        const letterRPath = `
+          M 156 128
+          H 278
+          C 340 128 373 159 373 208
+          C 373 250 347 278 302 285
+          L 310 299
+          H 345
+          V 312
+          H 319
+          L 328 327
+          H 360
+          V 340
+          H 337
+          L 346 355
+          H 375
+          V 368
+          H 355
+          L 364 383
+          H 323
+          L 264 286
+          H 211
+          V 383
+          H 156
+          Z
+          M 211 174
+          V 242
+          H 276
+          C 300 242 314 228 314 208
+          C 314 188 300 174 276 174
+          Z
+        `;
+
+        // 一般用途圖示（完整呈現 RehabStep.png 的 #EA652C 超橢圓外框與純白 R）
+        const anyIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+          <path d="${squirclePath}" fill="#EA652C"/>
+          <path d="${letterRPath}" fill="#FFFFFF" fill-rule="evenodd"/>
+        </svg>`;
+
+        // Android / Samsung One UI 桌面自適應遮罩圖示（滿版 #EA652C 底色 + 安全區置中縮放 R，確保系統裁切圓角後與 RehabStep.png 完全無異且無黑邊）
+        const maskableIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+          <rect x="0" y="0" width="512" height="512" fill="#EA652C"/>
+          <g transform="translate(256,256) scale(0.84) translate(-256,-256)">
+            <path d="${letterRPath}" fill="#FFFFFF" fill-rule="evenodd"/>
+          </g>
+        </svg>`;
+
+        const anySvgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(anyIconSvg);
+        const maskableSvgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(maskableIconSvg);
+
+        // 先設定 SVG Favicon 確保分頁圖示即時顯示
+        const faviconLink = document.createElement('link');
+        faviconLink.rel = 'icon';
+        faviconLink.type = 'image/svg+xml';
+        faviconLink.href = anySvgUrl;
+        document.head.appendChild(faviconLink);
+
+        // 離屏 Canvas 同步光柵化為高解析 512x512 與 192x192 PNG Data URI
+        function renderSvgToPng(svgUrl, size) {
+          return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = function () {
+              try {
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return resolve(null);
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.clearRect(0, 0, size, size);
+                ctx.drawImage(img, 0, 0, size, size);
+                resolve(canvas.toDataURL('image/png'));
+              } catch (e) {
+                resolve(null);
+              }
+            };
+            img.onerror = function () {
+              resolve(null);
+            };
+            img.src = svgUrl;
+          });
+        }
+
+        function injectManifest(any512Png, any192Png, maskable512Png, maskable192Png) {
+          if (any512Png) {
+            const appleIcon = document.createElement('link');
+            appleIcon.rel = 'apple-touch-icon';
+            appleIcon.sizes = '512x512';
+            appleIcon.href = any512Png;
+            document.head.appendChild(appleIcon);
+
+            const appleIcon180 = document.createElement('link');
+            appleIcon180.rel = 'apple-touch-icon';
+            appleIcon180.sizes = '180x180';
+            appleIcon180.href = any192Png || any512Png;
+            document.head.appendChild(appleIcon180);
+
+            const pngFavicon = document.createElement('link');
+            pngFavicon.rel = 'icon';
+            pngFavicon.type = 'image/png';
+            pngFavicon.sizes = '192x192';
+            pngFavicon.href = any192Png || any512Png;
+            document.head.appendChild(pngFavicon);
+          }
+
+          const icons = [];
+          if (any192Png) {
+            icons.push({ src: any192Png, sizes: '192x192', type: 'image/png', purpose: 'any' });
+          }
+          if (any512Png) {
+            icons.push({ src: any512Png, sizes: '512x512', type: 'image/png', purpose: 'any' });
+          }
+          if (maskable192Png) {
+            icons.push({ src: maskable192Png, sizes: '192x192', type: 'image/png', purpose: 'maskable' });
+          }
+          if (maskable512Png) {
+            icons.push({ src: maskable512Png, sizes: '512x512', type: 'image/png', purpose: 'maskable' });
+          }
+          icons.push(
+            { src: anySvgUrl, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+            { src: maskableSvgUrl, sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }
+          );
+
+          const manifest = {
+            name: 'RehabStep 1–10 動態復健課表',
+            short_name: 'RehabStep',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#F6F6F4',
+            theme_color: '#F6F6F4',
+            orientation: 'portrait',
+            icons: icons
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          const link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = URL.createObjectURL(blob);
+          document.head.appendChild(link);
+        }
+
+        Promise.all([
+          renderSvgToPng(anySvgUrl, 512),
+          renderSvgToPng(anySvgUrl, 192),
+          renderSvgToPng(maskableSvgUrl, 512),
+          renderSvgToPng(maskableSvgUrl, 192)
+        ]).then(([any512, any192, mask512, mask192]) => {
+          injectManifest(any512, any192, mask512, mask192);
+        });
+      } catch (err) {
+        // 忽略受限預覽環境下的 Blob Manifest 限制
+      }
+    })();
+  </script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#FF6B2B',
+              soft: '#FFE4D6',
+              light: '#FFF3ED',
+              warmText: '#E07A4B'
+            },
+            canvas: '#F6F6F4',
+            ink: {
+              primary: '#1E1E1E',
+              secondary: '#6B6B6B',
+              muted: '#8E8E8E'
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"Noto Sans TC"', '"Segoe UI"', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #F6F6F4;
+      color: #1E1E1E;
+      font-size: 16px;
+      overflow: hidden;
+      overscroll-behavior-y: none;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* 全站最小字級 12px 規範 */
+    .min-12 {
+      font-size: 12px !important;
+      line-height: 1.45;
+    }
+
+    /* 隱藏捲軸但保留流暢滑動 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 疼痛指數滑桿樣式 */
+    input[type="range"].pain-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: #EAEAE6;
+      outline: none;
+    }
+
+    input[type="range"].pain-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FF6B2B;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(255, 107, 43, 0.35);
+      cursor: pointer;
+    }
+
+    input[type="range"].pain-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FF6B2B;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(255, 107, 43, 0.35);
+      cursor: pointer;
+    }
+
+    /* Galaxy A34 5G 安全區域內距 */
+    .safe-top {
+      padding-top: max(16px, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(18px, env(safe-area-inset-bottom));
+    }
+
+    /* ==================== 深色模式主題覆寫（#141413 最深碳黑基底 + 亮橘焦點） ==================== */
+    html.dark-mode,
+    html.dark-mode body,
+    body.dark-mode,
+    body.dark-mode html {
+      background-color: #141413 !important;
+      color: #F3F3F0 !important;
+    }
+
+    body.dark-mode #app-root,
+    body.dark-mode #main-header,
+    body.dark-mode #scroll-container,
+    body.dark-mode #timer-modal,
+    body.dark-mode #side-drawer-panel {
+      background-color: #141413 !important;
+      color: #F3F3F0 !important;
+    }
+
+    body.dark-mode .bg-white {
+      background-color: #1F1F1D !important;
+      color: #F3F3F0 !important;
+    }
+
+    /* 底部懸浮膠囊導覽列於深色模式的底盤與選中／未選中狀態 */
+    body.dark-mode #bottom-nav-capsule {
+      background-color: rgba(31, 31, 29, 0.95) !important;
+      border-color: #343430 !important;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5) !important;
+    }
+
+    body.dark-mode #bottom-nav-capsule .nav-tab-active {
+      background-color: #3B2216 !important;
+      color: #FF6B2B !important;
+    }
+
+    body.dark-mode #bottom-nav-capsule .nav-tab-inactive {
+      background-color: transparent !important;
+      color: #9E9E98 !important;
+    }
+
+    body.dark-mode .bg-\[\#F6F6F4\],
+    body.dark-mode .bg-\[\#F8F8F6\],
+    body.dark-mode .bg-\[\#F9F9F7\],
+    body.dark-mode .bg-\[\#F4F3F1\] {
+      background-color: #272724 !important;
+      color: #F3F3F0 !important;
+    }
+
+    body.dark-mode .bg-\[\#FFF3ED\],
+    body.dark-mode .bg-\[\#FFF0E8\] {
+      background-color: rgba(255, 107, 43, 0.16) !important;
+    }
+
+    body.dark-mode .text-\[\#1E1E1E\],
+    body.dark-mode .text-\[\#3C3C3C\],
+    body.dark-mode .text-\[\#4A4A4A\] {
+      color: #F3F3F0 !important;
+    }
+
+    body.dark-mode .text-\[\#6B6B6B\],
+    body.dark-mode .text-\[\#8E8E8E\] {
+      color: #A5A59F !important;
+    }
+
+    body.dark-mode .border-\[\#ECECE8\],
+    body.dark-mode .border-\[\#EAEAE6\],
+    body.dark-mode .border-\[\#E6E6E2\],
+    body.dark-mode .border-\[\#E5E5E0\],
+    body.dark-mode .border-\[\#EFEFEC\],
+    body.dark-mode .border-\[\#F0F0EC\],
+    body.dark-mode .border-\[\#F2F2EE\] {
+      border-color: #2F2F2B !important;
+    }
+
+    body.dark-mode input[type="range"].pain-slider {
+      background: #2E2E2A;
+    }
+
+    body.dark-mode input[type="range"].pain-slider::-webkit-slider-thumb {
+      border-color: #1F1F1D;
+    }
+
+    /* 深色模式下 SVG 人體骨架線條提亮，維持亮橘重點色不變 */
+    body.dark-mode svg path[stroke="#1E1E1E"],
+    body.dark-mode svg circle[stroke="#1E1E1E"],
+    body.dark-mode svg line[stroke="#1E1E1E"],
+    body.dark-mode svg polyline[stroke="#1E1E1E"] {
+      stroke: #F3F3F0;
+    }
+
+    body.dark-mode svg line[stroke="#E6E6E2"],
+    body.dark-mode svg line[stroke="#EAEAE6"],
+    body.dark-mode svg line[stroke="#D5D5D0"],
+    body.dark-mode svg circle[stroke="#EAEAE6"] {
+      stroke: #343430;
+    }
+
+    body.dark-mode svg line[stroke="#F0F0EC"] {
+      stroke: #262623;
+    }
+
+    body.dark-mode svg text[fill="#1E1E1E"] {
+      fill: #F3F3F0;
+    }
+
+    body.dark-mode svg text[fill="#8E8E8E"] {
+      fill: #A5A59F;
+    }
+  </style>
+</head>
+<body class="bg-[#F6F6F4] text-[#1E1E1E] select-none">
+
+  <!-- 滿版 App 容器（無模擬黑框，直接適配 Galaxy A34 5G 100dvh 視窗） -->
+  <div id="app-root" class="relative w-full h-[100dvh] max-w-[480px] mx-auto bg-[#F6F6F4] flex flex-col overflow-hidden">
+
+    <!-- 動態頁首區：左上角無白底三條橫線選單按鈕 + 右上角基礎等級切換按鈕 -->
+    <header id="main-header" class="safe-top px-5 pb-3 bg-[#F6F6F4] shrink-0">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <!-- 左上角無白底三條橫線選單圖示 (☰) -->
+        <button
+          id="open-drawer-btn"
+          type="button"
+          aria-label="開啟左側功能選單"
+          class="w-10 h-10 -ml-2 rounded-full bg-transparent text-[#1E1E1E] hover:bg-black/5 flex items-center justify-center active:scale-95 transition shrink-0"
+        >
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="4" y1="6.5" x2="20" y2="6.5" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17.5" x2="20" y2="17.5" />
+          </svg>
+        </button>
+
+        <!-- 右上角可點擊切換基礎等級按鈕 -->
+        <button
+          id="base-level-btn"
+          type="button"
+          aria-label="切換基礎等級"
+          class="min-12 px-3.5 py-1.5 rounded-full bg-white border border-[#ECECE8] hover:border-[#FF6B2B] shadow-[0_1px_4px_rgba(0,0,0,0.03)] flex items-center gap-1.5 active:scale-95 transition shrink-0"
+        >
+          <span id="header-badge" class="text-[12px] font-semibold text-[#3C3C3C]">基礎 Lv. 4</span>
+          <svg class="w-3.5 h-3.5 text-[#FF6B2B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 動態主標題與副標題 -->
+      <div>
+        <h1 id="header-title" class="text-[28px] font-bold tracking-tight text-[#1E1E1E] leading-tight">今日</h1>
+        <p id="header-subtitle" class="text-[13px] text-[#6B6B6B] mt-0.5">動態負荷與發炎保護課表</p>
+      </div>
+    </header>
+
+    <!-- 可捲動主內容區 -->
+    <main id="scroll-container" class="flex-1 overflow-y-auto no-scrollbar px-5 pb-28 space-y-4 bg-[#F6F6F4]">
+
+      <!-- ==================== 分頁一：今日 ==================== -->
+      <section id="tab-today" class="space-y-4">
+
+        <!-- 卡片 1：今日推薦強度（精簡版 + 10 格進度條） -->
+        <div class="bg-white rounded-[24px] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <div class="flex items-center justify-between">
+            <span class="text-[13px] font-medium text-[#6B6B6B]">今日推薦強度</span>
+            <span id="phase-pill" class="px-3 py-1 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[12px] font-semibold">亞急性期</span>
+          </div>
+
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="rec-level-text" class="text-[36px] font-extrabold tracking-tight text-[#1E1E1E] leading-none">Lv. 4</span>
+            <span class="text-[14px] font-medium text-[#8E8E8E]">/ Lv. 1–10</span>
+          </div>
+
+          <div id="level-segments" class="mt-4 grid grid-cols-10 gap-1.5">
+            <!-- JS 動態生成 10 格 -->
+          </div>
+        </div>
+
+        <!-- 卡片 2：每日評估 -->
+        <div class="bg-white rounded-[24px] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-[17px] font-bold text-[#1E1E1E]">每日評估</h2>
+            <span class="text-[12px] text-[#8E8E8E]">即時連動課表強度</span>
+          </div>
+
+          <!-- 主觀疼痛指數滑桿 -->
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="text-[14px] font-medium text-[#3C3C3C]">主觀疼痛指數</span>
+              <span id="pain-badge" class="px-2.5 py-0.5 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[13px] font-bold">2 / 10</span>
+            </div>
+            <input id="pain-slider" type="range" min="0" max="10" value="2" class="pain-slider" />
+            <div class="flex items-center justify-between mt-2 text-[12px] text-[#8E8E8E]">
+              <span>0 無痛</span>
+              <span>5 中度</span>
+              <span>10 劇痛</span>
+            </div>
+          </div>
+
+          <!-- 晨間僵硬／腫脹感 -->
+          <div>
+            <span class="block text-[14px] font-medium text-[#3C3C3C] mb-2.5">晨間僵硬／腫脹感</span>
+            <div class="grid grid-cols-3 gap-2.5" id="stiffness-group">
+              <button type="button" data-val="none" class="stiff-btn py-2.5 rounded-full text-[14px] font-semibold bg-[#FF6B2B] text-white transition">無</button>
+              <button type="button" data-val="mild" class="stiff-btn py-2.5 rounded-full text-[14px] font-medium bg-[#F6F6F4] text-[#4A4A4A] transition">輕微</button>
+              <button type="button" data-val="severe" class="stiff-btn py-2.5 rounded-full text-[14px] font-medium bg-[#F6F6F4] text-[#4A4A4A] transition">明顯</button>
+            </div>
+          </div>
+
+          <!-- HRV 生理恢復偵測狀態列 -->
+          <div id="hrv-card" role="button" tabindex="0" class="rounded-[18px] bg-[#F6F6F4] px-4 py-3.5 flex items-center justify-between active:opacity-80 transition cursor-pointer">
+            <div class="flex items-center gap-3">
+              <span id="hrv-dot" class="w-2.5 h-2.5 rounded-full bg-[#E07A4B] shrink-0"></span>
+              <div>
+                <div class="text-[14px] font-semibold text-[#1E1E1E]">HRV 生理恢復偵測</div>
+                <div class="text-[12px] text-[#8E8E8E]">依個人基準自動評估</div>
+              </div>
+            </div>
+            <span id="hrv-status-text" class="text-[13px] font-bold text-[#E07A4B] shrink-0">HRV數值正常</span>
+          </div>
+        </div>
+
+        <!-- 區塊 3：今日課表 -->
+        <div class="pt-1">
+          <div class="flex items-center justify-between gap-2 mb-3 px-0.5">
+            <h2 class="text-[18px] font-bold text-[#1E1E1E] shrink-0">今日課表</h2>
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="workout-meta" class="text-[12px] text-[#8E8E8E] truncate">共 3 項 · 動態適配</span>
+              <button
+                id="edit-workout-btn"
+                type="button"
+                class="min-12 px-2.5 py-1 rounded-full bg-white border border-[#E6E6E2] text-[#E07A4B] hover:border-[#FF6B2B] text-[12px] font-semibold shrink-0 active:scale-95 transition"
+              >
+                編輯課表
+              </button>
+            </div>
+          </div>
+
+          <div id="workout-list" class="space-y-3">
+            <!-- JS 動態渲染課表項目 -->
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ==================== 分頁二：進度 ==================== -->
+      <section id="tab-progress" class="hidden space-y-4">
+
+        <!-- 卡片 1：月度負荷與發炎趨勢（等距 7月～本月 雙軸 SVG 圖表） -->
+        <div class="bg-white rounded-[24px] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-[18px] font-bold text-[#1E1E1E]">月度負荷與發炎趨勢</h2>
+              <p class="text-[12px] text-[#8E8E8E] mt-0.5">深橘線為訓練等級 · 淺橘柱為發炎指數</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[12px] font-semibold shrink-0">趨勢穩定</span>
+          </div>
+
+          <div class="mt-4">
+            <svg viewBox="0 0 320 135" class="w-full h-auto overflow-visible">
+              <defs>
+                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#FF6B2B" stop-opacity="0.22" />
+                  <stop offset="100%" stop-color="#FF6B2B" stop-opacity="0.0" />
+                </linearGradient>
+              </defs>
+
+              <line x1="12" y1="20" x2="308" y2="20" stroke="#F0F0EC" stroke-width="1" />
+              <line x1="12" y1="60" x2="308" y2="60" stroke="#F0F0EC" stroke-width="1" />
+              <line x1="12" y1="100" x2="308" y2="100" stroke="#EAEAE6" stroke-width="1" />
+
+              <rect x="23" y="42" width="14" height="58" rx="7" fill="#FFD6C2" />
+              <rect x="75" y="56" width="14" height="44" rx="7" fill="#FFE4D6" />
+              <rect x="127" y="38" width="14" height="62" rx="7" fill="#FFD6C2" />
+              <rect x="179" y="68" width="14" height="32" rx="7" fill="#FFE4D6" />
+              <rect x="231" y="78" width="14" height="22" rx="7" fill="#FFE4D6" />
+              <rect x="283" y="72" width="14" height="28" rx="7" fill="#FFC5A8" />
+
+              <path d="M 30 84 L 82 74 L 134 83 L 186 67 L 238 56 L 290 64 L 290 100 L 30 100 Z" fill="url(#areaGrad)" />
+
+              <polyline
+                fill="none"
+                stroke="#FF6B2B"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                points="30,84 82,74 134,83 186,67 238,56 290,64"
+              />
+
+              <circle cx="290" cy="64" r="5.5" fill="#FF6B2B" stroke="#FFFFFF" stroke-width="2" />
+
+              <text x="30" y="122" text-anchor="middle" fill="#8E8E8E" font-size="12" font-weight="500">7月</text>
+              <text x="82" y="122" text-anchor="middle" fill="#8E8E8E" font-size="12" font-weight="500">8月</text>
+              <text x="134" y="122" text-anchor="middle" fill="#8E8E8E" font-size="12" font-weight="500">9月</text>
+              <text x="186" y="122" text-anchor="middle" fill="#8E8E8E" font-size="12" font-weight="500">10月</text>
+              <text x="238" y="122" text-anchor="middle" fill="#8E8E8E" font-size="12" font-weight="500">11月</text>
+              <text x="290" y="122" text-anchor="middle" fill="#1E1E1E" font-size="12" font-weight="700">本月</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 卡片 2：重返賽場里程碑（無光環亮橘圓角長方形氣泡 + 向下三角指標） -->
+        <div class="bg-white rounded-[24px] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <div class="flex items-center justify-between">
+            <h2 class="text-[18px] font-bold text-[#1E1E1E]">重返賽場里程碑</h2>
+            <span id="milestone-lv-label" class="text-[13px] font-semibold text-[#8E8E8E]">Lv. 4 / 10</span>
+          </div>
+
+          <div class="relative mt-4 pt-11">
+            <div id="milestone-bubble" class="absolute top-0 -translate-x-1/2 flex flex-col items-center transition-all duration-300" style="left: 40%;">
+              <div class="px-3 py-1 rounded-xl bg-[#FF6B2B] text-white text-[13px] font-extrabold shadow-[0_3px_10px_rgba(255,107,43,0.3)] leading-tight">
+                <span id="milestone-pct-text">40%</span>
+              </div>
+              <div class="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[7px] border-t-[#FF6B2B] -mt-[0.5px]"></div>
+            </div>
+
+            <div class="w-full h-3 rounded-full bg-[#EFEFEC] overflow-hidden">
+              <div id="milestone-bar" class="h-full rounded-full bg-[#FF6B2B] transition-all duration-300" style="width: 40%;"></div>
+            </div>
+          </div>
+
+          <p class="mt-3.5 text-[13px] text-[#6B6B6B] leading-relaxed">
+            連續 3 次訓練後 24 小時內無腫脹波動，即可安全解鎖下一等級。
+          </p>
+        </div>
+
+        <!-- 卡片 3：1–10 級復健階梯總覽（支援點擊切換基礎等級 + 淺橘灰 #F4F3F1 已通過底色） -->
+        <div class="bg-white rounded-[24px] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <div class="flex items-center justify-between mb-3.5">
+            <h2 class="text-[18px] font-bold text-[#1E1E1E]">1–10 級復健階梯總覽</h2>
+            <span id="ladder-current-pill" class="px-3 py-1 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[12px] font-semibold">目前 Lv. 4</span>
+          </div>
+
+          <div id="ladder-list" class="space-y-2.5">
+            <!-- JS 動態生成 Lv. 1–10 階梯 -->
+          </div>
+        </div>
+
+      </section>
+    </main>
+
+    <!-- 底部懸浮膠囊導覽列（水平並排：今日 / 進度） -->
+    <nav class="safe-bottom fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] px-6 pointer-events-none z-30">
+      <div id="bottom-nav-capsule" class="pointer-events-auto mx-auto max-w-[340px] bg-white/95 backdrop-blur-md rounded-full p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.08)] border border-[#EFEFEC] grid grid-cols-2 gap-1.5 transition-colors">
+        <button id="nav-today" type="button" class="nav-tab-active flex flex-row items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#FFF0E8] text-[#FF6B2B] font-bold text-[14px] whitespace-nowrap transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5" />
+            <path d="M5 9.5V19a1 1 0 001 1h12a1 1 0 001-1V9.5" />
+          </svg>
+          <span>今日</span>
+        </button>
+
+        <button id="nav-progress" type="button" class="nav-tab-inactive flex flex-row items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-transparent text-[#6B6B6B] font-medium text-[14px] whitespace-nowrap transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 17 9 11 13 15 21 7" />
+            <polyline points="16 7 21 7 21 12" />
+          </svg>
+          <span>進度</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- 操作提示 Toast -->
+    <div id="app-toast" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] opacity-0 translate-y-2 transition-all duration-200">
+      <div class="px-4 py-2 rounded-full bg-[#1E1E1E] text-white text-[12px] font-semibold shadow-[0_6px_20px_rgba(0,0,0,0.18)] whitespace-nowrap">
+        <span id="app-toast-text">已完成更新</span>
+      </div>
+    </div>
+
+    <!-- ==================== 左側滑出側欄選單（無頂部品牌標誌列，含帳號與設定 + 深色模式） ==================== -->
+    <div id="side-drawer-overlay" class="fixed inset-0 z-40 max-w-[480px] mx-auto pointer-events-none">
+      <div id="side-drawer-backdrop" class="absolute inset-0 bg-black/35 backdrop-blur-[1.5px] opacity-0 transition-opacity duration-300"></div>
+
+      <aside
+        id="side-drawer-panel"
+        aria-label="左側功能選單"
+        class="relative w-[82%] max-w-[320px] h-full bg-[#F6F6F4] shadow-[8px_0_32px_rgba(0,0,0,0.14)] flex flex-col justify-between -translate-x-full transition-transform duration-300 ease-out"
+      >
+        <div class="safe-top px-5 pb-4 flex-1 overflow-y-auto no-scrollbar space-y-4">
+          <!-- 側欄頂部僅保留關閉按鈕 -->
+          <div class="flex items-center justify-end pt-1">
+            <button
+              id="close-drawer-btn"
+              type="button"
+              aria-label="關閉側欄"
+              class="w-8 h-8 rounded-full bg-white border border-[#EAEAE6] text-[#4A4A4A] flex items-center justify-center active:scale-95 transition"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- 帳號區塊（含重新綁定帳號與登出） -->
+          <div>
+            <div class="text-[12px] font-bold text-[#8E8E8E] px-1 mb-2">帳號</div>
+            <div class="bg-white rounded-[22px] p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-3.5">
+              <div id="drawer-account-logged-in" class="flex items-center gap-3">
+                <div id="drawer-avatar" class="w-11 h-11 rounded-full bg-[#FF6B2B] text-white text-[16px] font-bold flex items-center justify-center shrink-0">
+                  張
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <span id="drawer-user-name" class="text-[15px] font-bold text-[#1E1E1E] truncate">張選手</span>
+                    <span class="px-2 py-0.5 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[12px] font-semibold shrink-0">已綁定</span>
+                  </div>
+                  <div id="drawer-user-email" class="text-[12px] text-[#8E8E8E] truncate mt-0.5">athlete@rehabstep.app</div>
+                </div>
+              </div>
+
+              <div id="drawer-account-logged-out" class="hidden flex items-center gap-3">
+                <div class="w-11 h-11 rounded-full bg-[#F6F6F4] text-[#8E8E8E] flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M5 20a7 7 0 0114 0" />
+                  </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[15px] font-bold text-[#1E1E1E]">尚未登入帳號</div>
+                  <div class="text-[12px] text-[#8E8E8E] mt-0.5">綁定帳號以同步復健進度</div>
+                </div>
+              </div>
+
+              <div id="drawer-account-actions-in" class="grid grid-cols-2 gap-2 pt-2.5 border-t border-[#F2F2EE]">
+                <button
+                  id="rebind-account-btn"
+                  type="button"
+                  class="min-12 py-2.5 px-2 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[12px] font-bold active:scale-95 transition"
+                >
+                  重新綁定帳號
+                </button>
+                <button
+                  id="drawer-logout-btn"
+                  type="button"
+                  class="min-12 py-2.5 px-2 rounded-full bg-[#F6F6F4] text-[#4A4A4A] text-[12px] font-semibold active:scale-95 transition"
+                >
+                  登出
+                </button>
+              </div>
+
+              <div id="drawer-account-actions-out" class="hidden pt-2.5 border-t border-[#F2F2EE]">
+                <button
+                  id="drawer-login-btn"
+                  type="button"
+                  class="w-full min-12 py-2.5 rounded-full bg-[#FF6B2B] text-white text-[13px] font-bold active:scale-[0.99] transition"
+                >
+                  登入 / 綁定帳號
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 設定區塊（含每日復健提醒、計時提示音與震動、穿戴裝置 HRV 自動同步、深色模式、重置今日完成紀錄） -->
+          <div>
+            <div class="text-[12px] font-bold text-[#8E8E8E] px-1 mb-2">設定</div>
+            <div class="bg-white rounded-[22px] p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)] divide-y divide-[#F2F2EE]">
+              <div class="pb-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-[14px] font-semibold text-[#1E1E1E]">每日復健提醒</div>
+                  <div class="text-[12px] text-[#8E8E8E] mt-0.5">每天 20:00 推播課表通知</div>
+                </div>
+                <button
+                  type="button"
+                  data-setting-toggle="dailyReminder"
+                  aria-label="切換每日復健提醒"
+                  class="setting-toggle w-11 h-6 rounded-full bg-[#FF6B2B] p-0.5 transition-colors shrink-0 flex items-center justify-end"
+                >
+                  <span class="w-5 h-5 rounded-full bg-white shadow-sm block"></span>
+                </button>
+              </div>
+
+              <div class="py-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-[14px] font-semibold text-[#1E1E1E]">計時結束提示音與震動</div>
+                  <div class="text-[12px] text-[#8E8E8E] mt-0.5">倒數完成時震動提醒換組</div>
+                </div>
+                <button
+                  type="button"
+                  data-setting-toggle="timerFeedback"
+                  aria-label="切換計時結束提示音與震動"
+                  class="setting-toggle w-11 h-6 rounded-full bg-[#FF6B2B] p-0.5 transition-colors shrink-0 flex items-center justify-end"
+                >
+                  <span class="w-5 h-5 rounded-full bg-white shadow-sm block"></span>
+                </button>
+              </div>
+
+              <div class="py-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-[14px] font-semibold text-[#1E1E1E]">穿戴裝置 HRV 自動同步</div>
+                  <div class="text-[12px] text-[#8E8E8E] mt-0.5">Galaxy Watch · 晨間自動讀取</div>
+                </div>
+                <button
+                  type="button"
+                  data-setting-toggle="hrvAutoSync"
+                  aria-label="切換穿戴裝置 HRV 自動同步"
+                  class="setting-toggle w-11 h-6 rounded-full bg-[#FF6B2B] p-0.5 transition-colors shrink-0 flex items-center justify-end"
+                >
+                  <span class="w-5 h-5 rounded-full bg-white shadow-sm block"></span>
+                </button>
+              </div>
+
+              <div class="py-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-[14px] font-semibold text-[#1E1E1E]">深色模式</div>
+                  <div class="text-[12px] text-[#8E8E8E] mt-0.5">低眩光碳黑護眼介面</div>
+                </div>
+                <button
+                  type="button"
+                  data-setting-toggle="darkMode"
+                  aria-label="切換深色模式"
+                  class="setting-toggle w-11 h-6 rounded-full bg-[#E2E2DD] p-0.5 transition-colors shrink-0 flex items-center justify-start"
+                >
+                  <span class="w-5 h-5 rounded-full bg-white shadow-sm block"></span>
+                </button>
+              </div>
+
+              <div class="pt-3.5">
+                <button
+                  id="reset-today-progress-btn"
+                  type="button"
+                  class="w-full py-2.5 rounded-full bg-[#F6F6F4] hover:bg-[#FFF3ED] text-[#3C3C3C] hover:text-[#FF6B2B] text-[13px] font-semibold active:scale-[0.99] transition"
+                >
+                  重置今日完成紀錄
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="safe-bottom px-5 pt-2 text-center shrink-0">
+          <span class="text-[12px] text-[#8E8E8E]">RehabStep 1–10 · v1.0.0</span>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ==================== 重新綁定 / 登入 / 註冊帳號彈窗 ==================== -->
+    <div id="auth-modal" class="hidden fixed inset-0 z-50 max-w-[480px] mx-auto flex items-center justify-center p-5 bg-black/35 backdrop-blur-[2px]">
+      <div id="auth-backdrop" class="absolute inset-0"></div>
+
+      <div class="relative w-full bg-white rounded-[28px] p-6 shadow-[0_14px_40px_rgba(0,0,0,0.14)] border border-[#F0F0EC] max-h-[88dvh] overflow-y-auto no-scrollbar">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 id="auth-modal-title" class="text-[20px] font-bold text-[#1E1E1E]">重新綁定選手帳號</h3>
+            <p id="auth-modal-subtitle" class="text-[12px] text-[#8E8E8E] mt-0.5">輸入新的帳號資訊以切換或綁定復健紀錄</p>
+          </div>
+          <button id="close-auth-modal-btn" type="button" class="w-8 h-8 rounded-full bg-[#F6F6F4] text-[#4A4A4A] flex items-center justify-center shrink-0 active:scale-95 transition" aria-label="關閉帳號視窗">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="mt-4 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#F6F6F4]">
+          <button id="auth-tab-login" type="button" class="py-2 rounded-full text-[13px] font-bold bg-[#FF6B2B] text-white transition">
+            登入綁定
+          </button>
+          <button id="auth-tab-register" type="button" class="py-2 rounded-full text-[13px] font-semibold bg-transparent text-[#6B6B6B] transition">
+            註冊新帳號
+          </button>
+        </div>
+
+        <form id="auth-form" class="mt-4 space-y-3.5" novalidate>
+          <div id="auth-field-name" class="hidden">
+            <label for="auth-input-name" class="block text-[13px] font-semibold text-[#3C3C3C] mb-1.5">選手姓名</label>
+            <input
+              id="auth-input-name"
+              type="text"
+              placeholder="例如：林選手"
+              class="w-full px-4 py-3 rounded-[16px] bg-[#F6F6F4] border border-transparent focus:border-[#FF6B2B] focus:bg-white text-[14px] text-[#1E1E1E] outline-none transition"
+            />
+          </div>
+
+          <div id="auth-field-sport" class="hidden">
+            <label for="auth-input-sport" class="block text-[13px] font-semibold text-[#3C3C3C] mb-1.5">主修運動項目</label>
+            <input
+              id="auth-input-sport"
+              type="text"
+              placeholder="例如：籃球 / 田徑 / 羽球"
+              class="w-full px-4 py-3 rounded-[16px] bg-[#F6F6F4] border border-transparent focus:border-[#FF6B2B] focus:bg-white text-[14px] text-[#1E1E1E] outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label for="auth-input-email" class="block text-[13px] font-semibold text-[#3C3C3C] mb-1.5">電子郵件</label>
+            <input
+              id="auth-input-email"
+              type="email"
+              placeholder="athlete@rehabstep.app"
+              class="w-full px-4 py-3 rounded-[16px] bg-[#F6F6F4] border border-transparent focus:border-[#FF6B2B] focus:bg-white text-[14px] text-[#1E1E1E] outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label for="auth-input-password" class="block text-[13px] font-semibold text-[#3C3C3C] mb-1.5">密碼</label>
+            <input
+              id="auth-input-password"
+              type="password"
+              placeholder="請輸入密碼（至少 4 碼）"
+              class="w-full px-4 py-3 rounded-[16px] bg-[#F6F6F4] border border-transparent focus:border-[#FF6B2B] focus:bg-white text-[14px] text-[#1E1E1E] outline-none transition"
+            />
+          </div>
+
+          <p id="auth-error-msg" class="hidden min-12 text-[12px] font-semibold text-[#FF6B2B] px-1"></p>
+
+          <button
+            id="auth-submit-btn"
+            type="submit"
+            class="w-full mt-1 py-3.5 rounded-full bg-[#FF6B2B] text-white text-[15px] font-bold shadow-[0_6px_18px_rgba(255,107,43,0.28)] active:scale-[0.99] transition"
+          >
+            確認綁定帳號
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== 基礎等級選擇抽屜（Lv. 1–10） ==================== -->
+    <div id="level-picker-modal" class="hidden fixed inset-0 z-40 max-w-[480px] mx-auto flex flex-col justify-end bg-black/30 backdrop-blur-[1px]">
+      <div id="level-picker-backdrop" class="flex-1 w-full"></div>
+      <div class="safe-bottom bg-white rounded-t-[28px] p-5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] max-h-[82dvh] flex flex-col">
+        <div class="w-10 h-1 rounded-full bg-[#E5E5E0] mx-auto mb-3.5 shrink-0"></div>
+        <div class="flex items-center justify-between pb-3 border-b border-[#F2F2EE] shrink-0">
+          <div>
+            <h3 class="text-[18px] font-bold text-[#1E1E1E]">設定個人基礎等級</h3>
+            <p class="text-[12px] text-[#8E8E8E] mt-0.5">選擇目前復健基準（Lv. 1–10），系統將依評估動態微調</p>
+          </div>
+          <button id="close-level-picker-btn" type="button" class="w-8 h-8 rounded-full bg-[#F6F6F4] text-[#4A4A4A] flex items-center justify-center active:scale-95 transition" aria-label="關閉等級選擇">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div id="level-picker-grid" class="mt-3.5 overflow-y-auto no-scrollbar space-y-2 pr-0.5">
+          <!-- JS 動態生成 Lv. 1–10 選項 -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 編輯課表：替換類似強度運動抽屜 ==================== -->
+    <div id="edit-workout-modal" class="hidden fixed inset-0 z-40 max-w-[480px] mx-auto flex flex-col justify-end bg-black/30 backdrop-blur-[1px]">
+      <div id="edit-workout-backdrop" class="flex-1 w-full"></div>
+      <div class="safe-bottom bg-white rounded-t-[28px] p-5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] max-h-[82dvh] flex flex-col">
+        <div class="w-10 h-1 rounded-full bg-[#E5E5E0] mx-auto mb-3.5 shrink-0"></div>
+
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#F2F2EE] shrink-0">
+          <div>
+            <h3 id="swap-modal-title" class="text-[18px] font-bold text-[#1E1E1E]">編輯今日課表</h3>
+            <p id="swap-modal-subtitle" class="text-[12px] text-[#8E8E8E] mt-0.5">選擇要替換的動作，改為相近強度項目</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="reset-workout-btn" type="button" class="px-2.5 py-1.5 rounded-full bg-[#F6F6F4] text-[#6B6B6B] text-[12px] font-semibold active:scale-95 transition">
+              還原預設
+            </button>
+            <button id="close-swap-modal-btn" type="button" class="w-8 h-8 rounded-full bg-[#F6F6F4] text-[#4A4A4A] flex items-center justify-center active:scale-95 transition" aria-label="關閉編輯課表">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="swap-panel-body" class="mt-3.5 overflow-y-auto no-scrollbar space-y-2.5 pr-0.5">
+          <!-- JS 動態渲染目前課表或可替換的相近強度動作 -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 全螢幕動作執行視窗（計時型 / 數次數型自動切換） ==================== -->
+    <div id="timer-modal" class="hidden fixed inset-0 z-50 bg-[#F6F6F4] flex flex-col justify-between max-w-[480px] mx-auto overflow-hidden">
+      <div class="safe-top w-full px-5 flex items-start justify-between shrink-0">
+        <button id="close-timer-btn" type="button" class="w-10 h-10 rounded-full bg-white border border-[#EAEAE6] flex items-center justify-center text-[#1E1E1E] active:scale-95 transition" aria-label="返回課表">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+
+        <!-- 第 1 / 3 組膠囊標籤 + 分段式組數小進度條 -->
+        <div class="flex flex-col items-center">
+          <span id="timer-set-badge" class="px-3.5 py-1.5 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[13px] font-bold">第 1 / 3 組</span>
+          <div id="timer-set-progress" class="mt-2 flex items-center justify-center gap-1.5 w-28">
+            <!-- JS 動態渲染組數進度條分段 -->
+          </div>
+        </div>
+
+        <div class="w-10"></div>
+      </div>
+
+      <div class="flex-1 w-full px-6 flex flex-col items-center justify-center text-center">
+        <h3 id="timer-title" class="text-[23px] font-bold text-[#1E1E1E] leading-snug">靜態靠牆微蹲</h3>
+        <p id="timer-desc" class="text-[13px] text-[#6B6B6B] mt-0.5">股四頭肌耐力建立 · 無痛張力維持</p>
+
+        <!-- 極簡向量姿勢示意圖卡（雙階段動態演示 + 無橘點置中平衡說明） -->
+        <div class="mt-4 w-full max-w-[300px] bg-white rounded-[22px] px-3.5 py-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] border border-[#EFEFEC] flex flex-col items-center">
+          <div id="timer-pose-svg" class="w-full h-[92px] flex items-center justify-center">
+            <!-- JS 動態注入姿勢 SVG -->
+          </div>
+          <p id="timer-pose-cue" class="mt-2 text-[12px] font-medium text-[#6B6B6B] text-center text-balance leading-relaxed">背部平貼牆面，屈膝約 30° 對齊腳尖</p>
+        </div>
+
+        <!-- 計時型運動：純數字大圓環倒數 -->
+        <div id="timer-ring-wrapper" class="relative w-48 h-48 mt-5 flex items-center justify-center">
+          <svg class="w-full h-full -rotate-90" viewBox="0 0 220 220">
+            <circle cx="110" cy="110" r="94" fill="none" stroke="#EAEAE6" stroke-width="12" />
+            <circle
+              id="timer-ring"
+              cx="110"
+              cy="110"
+              r="94"
+              fill="none"
+              stroke="#FF6B2B"
+              stroke-width="12"
+              stroke-linecap="round"
+              stroke-dasharray="590.62"
+              stroke-dashoffset="0"
+              class="transition-all duration-300"
+            />
+          </svg>
+          <div class="absolute inset-0 flex items-center justify-center">
+            <span id="timer-seconds" class="text-[54px] font-extrabold tracking-tight text-[#1E1E1E] tabular-nums leading-none">30</span>
+          </div>
+        </div>
+
+        <!-- 數次數型運動：無白框純文字左右雙欄排版（左：本組次數目標 + 節奏提示；右：純黑粗體次數） -->
+        <div id="reps-target-wrapper" class="hidden mt-7 w-full max-w-[300px] px-1 flex items-center justify-between gap-4 text-left">
+          <div class="min-w-0">
+            <div class="text-[14px] font-bold text-[#1E1E1E] leading-snug">本組次數目標</div>
+            <div id="reps-pace-note" class="mt-1 text-[12px] text-[#6B6B6B] leading-snug">每次 3 秒緩慢控制下降</div>
+          </div>
+          <div class="shrink-0 flex items-baseline gap-1 text-[#1E1E1E]">
+            <span id="reps-count-number" class="text-[36px] font-extrabold tracking-tight text-[#1E1E1E] tabular-nums leading-none">10</span>
+            <span class="text-[18px] font-bold text-[#1E1E1E]">次</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部操作按鈕區（計時型顯示「開始計時」與「完成本組」；數次數型僅顯示「完成本組」） -->
+      <div class="safe-bottom w-full px-6 space-y-2.5 shrink-0">
+        <button id="toggle-timer-btn" type="button" class="w-full py-3.5 rounded-full bg-[#FF6B2B] text-white text-[16px] font-bold shadow-[0_6px_18px_rgba(255,107,43,0.3)] active:scale-[0.99] transition">
+          開始計時
+        </button>
+        <button id="complete-set-btn" type="button" class="w-full py-3 rounded-full bg-white text-[#1E1E1E] border border-[#E5E5E0] text-[15px] font-semibold active:scale-[0.99] transition">
+          完成本組
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ==================== 核心狀態與課表資料 ====================
+    const state = {
+      activeTab: 'today',
+      baseLevel: 4,
+      recommendedLevel: 4,
+      pain: 2,
+      stiffness: 'none', // 'none' | 'mild' | 'severe'
+      hrvLow: false,
+      completedIds: new Set(),
+      customWorkoutsByLevel: {},
+      swappingSlotIndex: null,
+      user: {
+        name: '張選手',
+        sport: '田徑 / 球類專項',
+        email: 'athlete@rehabstep.app'
+      },
+      authMode: 'login', // 'login' | 'register'
+      settings: {
+        dailyReminder: true,
+        timerFeedback: true,
+        hrvAutoSync: true,
+        darkMode: false
+      }
+    };
+
+    const ladderData = [
+      { lv: 1, title: '關節減壓與無痛等長啟動', phase: '急性保護期' },
+      { lv: 2, title: '低負荷靜態穩定與循環促進', phase: '急性保護期' },
+      { lv: 3, title: '基礎活動度與輕量控制', phase: '急性保護期' },
+      { lv: 4, title: '肌腱耐力與離心張力適應', phase: '亞急性期' },
+      { lv: 5, title: '單側下肢控制與基礎肌力', phase: '亞急性期' },
+      { lv: 6, title: '多角度閉鎖鏈肌力強化', phase: '亞急性期' },
+      { lv: 7, title: '低衝擊落地緩衝與動態穩定', phase: '功能重建期' },
+      { lv: 8, title: '雙向變向控制與基礎敏捷', phase: '功能重建期' },
+      { lv: 9, title: '專項爆發力與連續起跳吸收', phase: '重返賽場期' },
+      { lv: 10, title: '高強度變向與實戰對抗模擬', phase: '重返賽場期' }
+    ];
+
+    // 數次數型動作名單（其餘動作預設為計時型）
+    const REP_BASED_NAMES = new Set([
+      '斜板離心訓練',
+      '雙腳提踵離心訓練',
+      '向前弓箭步',
+      '箱上單腳深蹲',
+      '低幅度雙腳落地訓練'
+    ]);
+
+    const workoutsByLevel = {
+      1: [
+        { id: 'w1-1', name: '股四頭肌等長收縮', focus: '無痛喚醒膝前側肌群張力', meta: '3 組 × 30 秒 · 膝窩輕壓毛巾捲', mode: 'time', seconds: 30, sets: 3 },
+        { id: 'w1-2', name: '足踝幫浦訓練', focus: '促進下肢末梢循環與消腫', meta: '3 組 × 30 秒 · 緩慢全幅度屈伸', mode: 'time', seconds: 30, sets: 3 },
+        { id: 'w1-3', name: '單腳靜態平衡', focus: '基礎本體感覺與關節穩定', meta: '3 組 × 20 秒 · 微彎膝無痛支撐', mode: 'time', seconds: 20, sets: 3 }
+      ],
+      2: [
+        { id: 'w2-1', name: '足踝幫浦訓練', focus: '維持關節滑液循環與活動度', meta: '3 組 × 30 秒 · 節奏平穩控制', mode: 'time', seconds: 30, sets: 3 },
+        { id: 'w2-2', name: '靜態靠牆微蹲', focus: '低角度等長止痛與張力建立', meta: '3 組 × 25 秒 · 膝屈曲約 30 度', mode: 'time', seconds: 25, sets: 3 },
+        { id: 'w2-3', name: '單腳靜態平衡', focus: '單側重心轉移與骨盆穩定', meta: '3 組 × 25 秒 · 保持核心微收', mode: 'time', seconds: 25, sets: 3 }
+      ],
+      3: [
+        { id: 'w3-1', name: '靜態靠牆微蹲', focus: '股四頭肌基礎等長耐力', meta: '3 組 × 30 秒 · 雙腳與肩同寬', mode: 'time', seconds: 30, sets: 3 },
+        { id: 'w3-2', name: '雙腳提踵離心訓練', focus: '小腿三頭肌與跟腱張力適應', meta: '3 組 × 10 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 10, paceNote: '每次 3 秒緩慢控制下降', sets: 3 },
+        { id: 'w3-3', name: '單腳靜態平衡', focus: '動態微晃動下維持膝軸對齊', meta: '3 組 × 30 秒 · 避免膝蓋內扣', mode: 'time', seconds: 30, sets: 3 }
+      ],
+      4: [
+        { id: 'w4-1', name: '靜態靠牆微蹲', focus: '股四頭肌耐力建立', meta: '3 組 × 30 秒 · 無痛張力維持', mode: 'time', seconds: 30, sets: 3 },
+        { id: 'w4-2', name: '斜板離心訓練', focus: '髕腱離心負荷適應', meta: '3 組 × 10 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 10, paceNote: '每次 3 秒緩慢控制下降', sets: 3 },
+        { id: 'w4-3', name: '單腳靜態平衡', focus: '下肢本體感覺與神經控制', meta: '3 組 × 30 秒 · 膝蓋對準第二腳趾', mode: 'time', seconds: 30, sets: 3 }
+      ],
+      5: [
+        { id: 'w5-1', name: '靜態靠牆半蹲', focus: '中角度股四頭肌等長肌力強化', meta: '3 組 × 35 秒 · 膝屈曲約 60 度', mode: 'time', seconds: 35, sets: 3 },
+        { id: 'w5-2', name: '斜板離心訓練', focus: '漸進式肌腱膠原重塑負荷', meta: '3 組 × 12 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 12, paceNote: '每次 3 秒緩慢控制下降', sets: 3 },
+        { id: 'w5-3', name: '向前弓箭步', focus: '雙側前後分腿穩定與推蹬控制', meta: '3 組 × 10 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 10, paceNote: '每次 3 秒緩慢控制下降', sets: 3 }
+      ],
+      6: [
+        { id: 'w6-1', name: '靜態靠牆半蹲', focus: '高張力等長耐力維持', meta: '3 組 × 40 秒 · 雙腿均勻承重', mode: 'time', seconds: 40, sets: 3 },
+        { id: 'w6-2', name: '向前弓箭步', focus: '動態下肢力線與煞車制動', meta: '3 組 × 12 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 12, paceNote: '每次 3 秒緩慢控制下降', sets: 3 },
+        { id: 'w6-3', name: '箱上單腳深蹲', focus: '單側離心控制與臀中肌穩定', meta: '3 組 × 10 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 10, paceNote: '每次 3 秒緩慢控制下降', sets: 3 }
+      ],
+      7: [
+        { id: 'w7-1', name: '箱上單腳深蹲', focus: '單腿全控制離心肌力', meta: '3 組 × 10 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 10, paceNote: '每次 3 秒緩慢控制下降', sets: 3 },
+        { id: 'w7-2', name: '低幅度雙腳落地訓練', focus: '基礎牽張縮短循環與緩衝吸收', meta: '3 組 × 10 次 · 每次落地輕柔控制吸震', mode: 'reps', reps: 10, paceNote: '每次落地輕柔控制吸震', sets: 3 },
+        { id: 'w7-3', name: '向前弓箭步', focus: '快速重心轉換與股四頭肌保護', meta: '3 組 × 12 次 · 每次 3 秒緩慢控制下降', mode: 'reps', reps: 12, paceNote: '每次 3 秒緩慢控制下降', sets: 3 }
+      ]
+    };
+
+    // 雙階段極簡向量姿勢圖示（無橘點置中平衡文案；股四頭肌等長收縮手掌與臀部同水平高度 y=66 on floor y=68）
+    const exercisePoses = {
+      '足踝幫浦訓練': {
+        cue: '腳尖緩慢勾起再下壓，促進下肢循環',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="25" y1="74" x2="195" y2="74" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <path d="M 65 56 L 132 56 L 122 32" fill="none" stroke="#1E1E1E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="132" cy="56" r="4.5" fill="#FF6B2B"/>
+            <path d="M 146 52 Q 152 38 140 28" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round"/>
+            <polyline points="145,26 139,27 141,33" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="25" y1="74" x2="195" y2="74" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <path d="M 65 56 L 132 56 L 154 66" fill="none" stroke="#1E1E1E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="132" cy="56" r="4.5" fill="#FF6B2B"/>
+            <path d="M 145 34 Q 158 44 162 58" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round"/>
+            <polyline points="157,55 162,59 165,53" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`
+        ]
+      },
+      '股四頭肌等長收縮': {
+        cue: '一隻手撐在身體後方與臀部同高，膝窩下壓毛巾捲',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="25" y1="68" x2="195" y2="68" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="72" cy="24" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 74 31 L 80 66 L 118 51 L 156 57" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 76 42 L 60 66" fill="none" stroke="#1E1E1E" stroke-width="3.6" stroke-linecap="round"/>
+            <ellipse cx="118" cy="63" rx="7" ry="4.5" fill="#FFE4D6" stroke="#FF6B2B" stroke-width="2"/>
+            <line x1="118" y1="33" x2="118" y2="44" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round"/>
+            <polyline points="114,40 118,45 122,40" fill="none" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="25" y1="68" x2="195" y2="68" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="72" cy="24" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 74 31 L 80 66 L 118 55 L 156 54" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 76 42 L 60 66" fill="none" stroke="#1E1E1E" stroke-width="3.6" stroke-linecap="round"/>
+            <ellipse cx="118" cy="64" rx="8" ry="4" fill="#FF6B2B"/>
+            <path d="M 92 48 Q 105 44 118 48" fill="none" stroke="#FF6B2B" stroke-width="2.8" stroke-linecap="round"/>
+          </svg>`
+        ]
+      },
+      '靜態靠牆微蹲': {
+        cue: '背部平貼牆面，屈膝約 30° 對齊腳尖',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="74" y1="10" x2="74" y2="76" stroke="#D5D5D0" stroke-width="3" stroke-linecap="round"/>
+            <line x1="60" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="84" cy="18" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 81 26 L 81 48 L 105 55 L 105 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 96 52 A 10 10 0 0 1 105 63" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="105" cy="55" r="3.5" fill="#FF6B2B"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="74" y1="10" x2="74" y2="76" stroke="#D5D5D0" stroke-width="3" stroke-linecap="round"/>
+            <line x1="60" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="84" cy="20" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 81 28 L 81 50 L 107 57 L 107 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="87" y1="45" x2="101" y2="49" stroke="#FF6B2B" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="107" cy="57" r="4" fill="#FF6B2B"/>
+          </svg>`
+        ]
+      },
+      '靜態靠牆半蹲': {
+        cue: '背部貼牆下沉至屈膝約 60°，雙腿均勻承重',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="74" y1="10" x2="74" y2="76" stroke="#D5D5D0" stroke-width="3" stroke-linecap="round"/>
+            <line x1="60" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="84" cy="23" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 81 31 L 81 55 L 112 57 L 112 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 101 56 A 11 11 0 0 1 112 67" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="112" cy="57" r="4" fill="#FF6B2B"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="74" y1="10" x2="74" y2="76" stroke="#D5D5D0" stroke-width="3" stroke-linecap="round"/>
+            <line x1="60" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="84" cy="25" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 81 33 L 81 57 L 114 58 L 114 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="88" y1="51" x2="106" y2="52" stroke="#FF6B2B" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="114" cy="58" r="4" fill="#FF6B2B"/>
+          </svg>`
+        ]
+      },
+      '雙腳提踵離心訓練': {
+        cue: '踮起腳跟後，緩慢控制腳跟向下放低',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="55" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="106" cy="14" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 106 22 L 106 44 L 106 64 L 119 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="106" cy="64" r="3.8" fill="#FF6B2B"/>
+            <line x1="86" y1="68" x2="86" y2="54" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round"/>
+            <polyline points="82,58 86,53 90,58" fill="none" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="55" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="106" cy="19" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 106 27 L 106 49 L 106 72 L 121 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="106" cy="71" r="3.8" fill="#FF6B2B"/>
+            <line x1="86" y1="53" x2="86" y2="69" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round"/>
+            <polyline points="82,65 86,70 90,65" fill="none" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`
+        ]
+      },
+      '斜板離心訓練': {
+        cue: '踩穩斜板保持軀幹直立，緩慢屈膝下蹲',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="50" y1="76" x2="170" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <polygon points="92,75 124,75 92,66" fill="#FFE4D6" stroke="#FF6B2B" stroke-width="1.8" stroke-linejoin="round"/>
+            <circle cx="104" cy="15" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 104 23 L 104 45 L 108 56 L 104 69" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="108" cy="56" r="3.5" fill="#FF6B2B"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="50" y1="76" x2="170" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <polygon points="92,75 124,75 92,66" fill="#FFE4D6" stroke="#FF6B2B" stroke-width="1.8" stroke-linejoin="round"/>
+            <circle cx="102" cy="21" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 102 29 L 100 50 L 116 58 L 104 69" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="116" cy="58" r="4" fill="#FF6B2B"/>
+            <line x1="82" y1="34" x2="82" y2="50" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round"/>
+            <polyline points="78,46 82,51 86,46" fill="none" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`
+        ]
+      },
+      '單腳靜態平衡': {
+        cue: '支撐腳微彎膝穩定重心，膝蓋對準第二腳趾',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="55" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="110" cy="15" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 90 34 L 110 29 L 130 34" fill="none" stroke="#1E1E1E" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 110 23 L 110 46 L 107 60 L 107 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 110 46 L 122 54 L 118 64" fill="none" stroke="#1E1E1E" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="107" cy="60" r="3.8" fill="#FF6B2B"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="55" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="110" cy="16" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 92 31 L 110 30 L 128 36" fill="none" stroke="#1E1E1E" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 110 24 L 110 47 L 107 60 L 107 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 110 47 L 122 55 L 118 65" fill="none" stroke="#1E1E1E" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="107" cy="60" r="4" fill="#FF6B2B"/>
+            <path d="M 96 74 Q 107 70 118 74" fill="none" stroke="#FF6B2B" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>`
+        ]
+      },
+      '向前弓箭步': {
+        cue: '前後分腿重心垂直下沉，前膝不超過腳尖',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="45" y1="76" x2="175" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="106" cy="15" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 106 23 L 106 45 L 124 58 L 126 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 106 45 L 88 60 L 82 74" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="124" cy="58" r="3.6" fill="#FF6B2B"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="45" y1="76" x2="175" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="106" cy="22" r="6.5" fill="none" stroke="#1E1E1E" stroke-width="3.4"/>
+            <path d="M 106 30 L 106 52 L 128 55 L 128 74" fill="none" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 106 52 L 88 68 L 78 72" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="128" cy="55" r="4" fill="#FF6B2B"/>
+            <line x1="106" y1="34" x2="106" y2="46" stroke="#FF6B2B" stroke-width="2.4" stroke-linecap="round"/>
+            <polyline points="102,42 106,47 110,42" fill="none" stroke="#FF6B2B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`
+        ]
+      },
+      '箱上單腳深蹲': {
+        cue: '單腳踩穩箱面控制下放，腳跟輕觸地面即回正',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="45" y1="76" x2="175" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <rect x="82" y="61" width="32" height="14" rx="3" fill="#FFE4D6" stroke="#FF6B2B" stroke-width="1.8"/>
+            <circle cx="98" cy="13" r="6" fill="none" stroke="#1E1E1E" stroke-width="3.3"/>
+            <path d="M 98 20 L 98 40 L 100 50 L 98 60" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 98 40 L 114 50 L 118 61" fill="none" stroke="#1E1E1E" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="45" y1="76" x2="175" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <rect x="82" y="61" width="32" height="14" rx="3" fill="#FFE4D6" stroke="#FF6B2B" stroke-width="1.8"/>
+            <circle cx="96" cy="20" r="6" fill="none" stroke="#1E1E1E" stroke-width="3.3"/>
+            <path d="M 96 27 L 94 46 L 106 53 L 98 60" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 94 46 L 116 60 L 122 73" fill="none" stroke="#1E1E1E" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="106" cy="53" r="3.8" fill="#FF6B2B"/>
+          </svg>`
+        ]
+      },
+      '低幅度雙腳落地訓練': {
+        cue: '微幅離地後雙膝柔軟屈曲吸震，落地輕柔無聲',
+        frames: [
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="55" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="110" cy="11" r="6" fill="none" stroke="#1E1E1E" stroke-width="3.3"/>
+            <path d="M 110 18 L 110 39 L 112 51 L 110 64" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 96 71 L 124 71" stroke="#FF6B2B" stroke-width="2" stroke-dasharray="3 3" stroke-linecap="round"/>
+          </svg>`,
+          `<svg viewBox="0 0 220 92" class="h-full w-auto overflow-visible">
+            <line x1="55" y1="76" x2="165" y2="76" stroke="#E6E6E2" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="108" cy="21" r="6" fill="none" stroke="#1E1E1E" stroke-width="3.3"/>
+            <path d="M 108 28 L 105 49 L 119 59 L 111 74" fill="none" stroke="#1E1E1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="119" cy="59" r="4" fill="#FF6B2B"/>
+            <line x1="88" y1="36" x2="88" y2="52" stroke="#FF6B2B" stroke-width="2.4" stroke-linecap="round"/>
+            <polyline points="84,48 88,53 92,48" fill="none" stroke="#FF6B2B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`
+        ]
+      }
+    };
+
+    let toastTimerId = null;
+    function showToast(message) {
+      const toast = document.getElementById('app-toast');
+      const textEl = document.getElementById('app-toast-text');
+      textEl.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      if (toastTimerId) clearTimeout(toastTimerId);
+      toastTimerId = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 1800);
+    }
+
+    function applyThemeMode() {
+      const isDark = Boolean(state.settings.darkMode);
+      document.documentElement.classList.toggle('dark-mode', isDark);
+      document.body.classList.toggle('dark-mode', isDark);
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', isDark ? '#141413' : '#F6F6F4');
+      }
+    }
+
+    function isRepBasedWorkout(item) {
+      if (item.mode === 'reps') return true;
+      if (item.mode === 'time') return false;
+      return REP_BASED_NAMES.has(item.name);
+    }
+
+    function normalizeWorkoutItem(item, lv) {
+      const repMode = isRepBasedWorkout(item);
+      if (repMode) {
+        return {
+          ...item,
+          mode: 'reps',
+          reps: item.reps || 10,
+          paceNote: item.paceNote || '每次 3 秒緩慢控制下降',
+          sets: item.sets || 3,
+          intensityLv: item.intensityLv || lv
+        };
+      }
+      return {
+        ...item,
+        mode: 'time',
+        seconds: item.seconds || 30,
+        sets: item.sets || 3,
+        intensityLv: item.intensityLv || lv
+      };
+    }
+
+    function getActiveWorkouts(lv) {
+      const source = state.customWorkoutsByLevel[lv] || workoutsByLevel[lv] || workoutsByLevel[4];
+      return source.map((item) => normalizeWorkoutItem(item, lv));
+    }
+
+    function getSimilarIntensityCandidates(targetLv, currentList) {
+      const currentNames = new Set(currentList.map((w) => w.name));
+      const pool = [];
+      const minLv = Math.max(1, targetLv - 1);
+      const maxLv = Math.min(7, targetLv + 1);
+
+      for (let lv = minLv; lv <= maxLv; lv++) {
+        const list = workoutsByLevel[lv] || [];
+        list.forEach((raw) => {
+          const item = normalizeWorkoutItem(raw, lv);
+          pool.push({
+            ...item,
+            intensityLv: lv,
+            relationTag: lv === targetLv ? `同強度 Lv.${lv}` : (lv < targetLv ? `略輕 Lv.${lv}` : `略進階 Lv.${lv}`)
+          });
+        });
+      }
+
+      const seen = new Set();
+      return pool.filter((cand) => {
+        if (seen.has(cand.name) || currentNames.has(cand.name)) return false;
+        seen.add(cand.name);
+        return true;
+      });
+    }
+
+    function calculateRecommendedLevel() {
+      let lv = state.baseLevel;
+      if (state.pain >= 6 || state.stiffness === 'severe') {
+        lv = Math.max(1, state.baseLevel - 2);
+      } else if (state.pain >= 4 || state.stiffness === 'mild' || state.hrvLow) {
+        lv = Math.max(1, state.baseLevel - 1);
+      } else if (state.pain <= 1 && state.stiffness === 'none' && !state.hrvLow) {
+        lv = state.baseLevel;
+      }
+      state.recommendedLevel = lv;
+    }
+
+    function getPhaseName(lv) {
+      if (lv <= 3) return '急性保護期';
+      if (lv <= 6) return '亞急性期';
+      if (lv <= 8) return '功能重建期';
+      return '重返賽場期';
+    }
+
+    function setBaseLevel(newLv) {
+      state.baseLevel = Math.min(10, Math.max(1, Number(newLv)));
+      calculateRecommendedLevel();
+      renderHeader();
+      renderToday();
+      renderProgress();
+      showToast(`已切換基礎等級至 Lv. ${state.baseLevel}`);
+    }
+
+    function renderHeader() {
+      document.getElementById('header-badge').textContent = `基礎 Lv. ${state.baseLevel}`;
+    }
+
+    function renderToday() {
+      calculateRecommendedLevel();
+      const lv = state.recommendedLevel;
+
+      document.getElementById('rec-level-text').textContent = `Lv. ${lv}`;
+      document.getElementById('phase-pill').textContent = getPhaseName(lv);
+
+      const segWrap = document.getElementById('level-segments');
+      segWrap.innerHTML = '';
+      for (let i = 1; i <= 10; i++) {
+        const seg = document.createElement('div');
+        seg.className = `h-2 rounded-full transition-colors ${i <= lv ? 'bg-[#FF6B2B]' : 'bg-[#EAEAE6]'}`;
+        segWrap.appendChild(seg);
+      }
+
+      const list = getActiveWorkouts(lv);
+      const isCustomized = Boolean(state.customWorkoutsByLevel[lv]);
+      document.getElementById('workout-meta').textContent = `共 ${list.length} 項 · ${isCustomized ? '已自訂調整' : '動態適配'}`;
+      const workoutWrap = document.getElementById('workout-list');
+      workoutWrap.innerHTML = '';
+
+      list.forEach((item, idx) => {
+        const done = state.completedIds.has(item.id);
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-[22px] p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3';
+
+        card.innerHTML = `
+          <div class="flex items-center gap-3.5 min-w-0">
+            <button type="button" data-check="${item.id}" class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+              done ? 'bg-[#FF6B2B] border-[#FF6B2B] text-white' : 'border-[#D5D5D0] bg-white text-transparent'
+            }" aria-label="標記完成">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </button>
+            <div class="min-w-0">
+              <div class="text-[16px] font-bold ${done ? 'line-through text-[#8E8E8E]' : 'text-[#1E1E1E]'} truncate">${item.name}</div>
+              <div class="text-[13px] text-[#6B6B6B] truncate">${item.focus}</div>
+              <div class="text-[12px] text-[#8E8E8E] mt-0.5 truncate">${item.meta}</div>
+            </div>
+          </div>
+          <button type="button" data-play-idx="${idx}" class="w-11 h-11 rounded-full bg-[#FF6B2B] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(255,107,43,0.28)] active:scale-95 transition" aria-label="開始訓練">
+            <svg class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
+          </button>
+        `;
+
+        workoutWrap.appendChild(card);
+      });
+    }
+
+    function renderProgress() {
+      const currentLv = state.baseLevel;
+      const pct = currentLv * 10;
+
+      document.getElementById('milestone-lv-label').textContent = `Lv. ${currentLv} / 10`;
+      document.getElementById('milestone-pct-text').textContent = `${pct}%`;
+      document.getElementById('milestone-bar').style.width = `${pct}%`;
+
+      const clampedPct = Math.min(92, Math.max(8, pct));
+      document.getElementById('milestone-bubble').style.left = `${clampedPct}%`;
+      document.getElementById('ladder-current-pill').textContent = `目前 Lv. ${currentLv}`;
+
+      const ladderWrap = document.getElementById('ladder-list');
+      ladderWrap.innerHTML = '';
+
+      ladderData.forEach((step) => {
+        const isPassed = step.lv < currentLv;
+        const isCurrent = step.lv === currentLv;
+
+        let rowClass = 'bg-[#F8F8F6] hover:bg-[#F2F2EE] border border-transparent';
+        let badgeClass = 'bg-[#ECECE8] text-[#6B6B6B]';
+        let statusHtml = '<span class="text-[12px] font-medium text-[#8E8E8E]">未解鎖</span>';
+
+        if (isPassed) {
+          rowClass = 'bg-[#F4F3F1] hover:bg-[#ECEAE6] border border-transparent';
+          badgeClass = 'bg-[#FFE4D6] text-[#E07A4B]';
+          statusHtml = '<span class="text-[13px] font-bold text-[#E07A4B]">已通過</span>';
+        } else if (isCurrent) {
+          rowClass = 'bg-[#FFF3ED] border border-[#FFD6C2]';
+          badgeClass = 'bg-[#FF6B2B] text-white';
+          statusHtml = '<span class="px-2.5 py-0.5 rounded-full bg-[#FF6B2B] text-white text-[12px] font-bold">進行中</span>';
+        }
+
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.dataset.setBaseLv = step.lv;
+        row.className = `w-full text-left rounded-[18px] px-4 py-3.5 flex items-center justify-between gap-3 transition ${rowClass}`;
+        row.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-bold shrink-0 ${badgeClass}">${step.lv}</span>
+            <div class="min-w-0">
+              <div class="text-[15px] font-bold text-[#1E1E1E] truncate">${step.title}</div>
+              <div class="text-[12px] text-[#8E8E8E]">${step.phase}</div>
+            </div>
+          </div>
+          <div class="shrink-0">${statusHtml}</div>
+        `;
+        ladderWrap.appendChild(row);
+      });
+    }
+
+    // ==================== 基礎等級選擇抽屜 ====================
+    function openLevelPicker() {
+      const grid = document.getElementById('level-picker-grid');
+      grid.innerHTML = '';
+      ladderData.forEach((step) => {
+        const selected = step.lv === state.baseLevel;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.pickBaseLv = step.lv;
+        btn.className = `w-full text-left rounded-[16px] px-4 py-3 flex items-center justify-between gap-3 transition ${
+          selected ? 'bg-[#FFF3ED] border border-[#FF6B2B]' : 'bg-[#F8F8F6] hover:bg-[#F2F2EE] border border-transparent'
+        }`;
+        btn.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0 ${
+              selected ? 'bg-[#FF6B2B] text-white' : 'bg-[#ECECE8] text-[#4A4A4A]'
+            }">${step.lv}</span>
+            <div class="min-w-0">
+              <div class="text-[14px] font-bold text-[#1E1E1E] truncate">${step.title}</div>
+              <div class="text-[12px] text-[#8E8E8E]">${step.phase}</div>
+            </div>
+          </div>
+          <span class="text-[12px] font-bold ${selected ? 'text-[#FF6B2B]' : 'text-[#8E8E8E]'} shrink-0">${selected ? '目前基準' : `Lv. ${step.lv}`}</span>
+        `;
+        grid.appendChild(btn);
+      });
+      document.getElementById('level-picker-modal').classList.remove('hidden');
+    }
+
+    function closeLevelPicker() {
+      document.getElementById('level-picker-modal').classList.add('hidden');
+    }
+
+    document.getElementById('base-level-btn').addEventListener('click', openLevelPicker);
+    document.getElementById('close-level-picker-btn').addEventListener('click', closeLevelPicker);
+    document.getElementById('level-picker-backdrop').addEventListener('click', closeLevelPicker);
+
+    document.getElementById('level-picker-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-base-lv]');
+      if (btn) {
+        setBaseLevel(btn.dataset.pickBaseLv);
+        closeLevelPicker();
+      }
+    });
+
+    document.getElementById('ladder-list').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-set-base-lv]');
+      if (row) {
+        setBaseLevel(row.dataset.setBaseLv);
+      }
+    });
+
+    // ==================== 左側滑出側欄選單與帳號管理 ====================
+    function openSideDrawer() {
+      const overlay = document.getElementById('side-drawer-overlay');
+      const backdrop = document.getElementById('side-drawer-backdrop');
+      const panel = document.getElementById('side-drawer-panel');
+      overlay.classList.remove('pointer-events-none');
+      requestAnimationFrame(() => {
+        backdrop.classList.remove('opacity-0');
+        backdrop.classList.add('opacity-100');
+        panel.classList.remove('-translate-x-full');
+        panel.classList.add('translate-x-0');
+      });
+    }
+
+    function closeSideDrawer() {
+      const overlay = document.getElementById('side-drawer-overlay');
+      const backdrop = document.getElementById('side-drawer-backdrop');
+      const panel = document.getElementById('side-drawer-panel');
+      backdrop.classList.remove('opacity-100');
+      backdrop.classList.add('opacity-0');
+      panel.classList.remove('translate-x-0');
+      panel.classList.add('-translate-x-full');
+      setTimeout(() => {
+        overlay.classList.add('pointer-events-none');
+      }, 280);
+    }
+
+    function renderDrawerAccountAndSettings() {
+      const loggedInView = document.getElementById('drawer-account-logged-in');
+      const loggedOutView = document.getElementById('drawer-account-logged-out');
+      const actionsIn = document.getElementById('drawer-account-actions-in');
+      const actionsOut = document.getElementById('drawer-account-actions-out');
+
+      if (state.user) {
+        loggedInView.classList.remove('hidden');
+        loggedOutView.classList.add('hidden');
+        actionsIn.classList.remove('hidden');
+        actionsOut.classList.add('hidden');
+
+        const firstChar = (state.user.name || '選').trim().charAt(0).toUpperCase();
+        document.getElementById('drawer-avatar').textContent = firstChar;
+        document.getElementById('drawer-user-name').textContent = state.user.name;
+        document.getElementById('drawer-user-email').textContent = state.user.email;
+      } else {
+        loggedInView.classList.add('hidden');
+        loggedOutView.classList.remove('hidden');
+        actionsIn.classList.add('hidden');
+        actionsOut.classList.remove('hidden');
+      }
+
+      document.querySelectorAll('.setting-toggle').forEach((btn) => {
+        const key = btn.dataset.settingToggle;
+        const enabled = Boolean(state.settings[key]);
+        btn.className = `setting-toggle w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+          enabled ? 'bg-[#FF6B2B] justify-end' : 'bg-[#E2E2DD] justify-start'
+        }`;
+      });
+    }
+
+    document.getElementById('open-drawer-btn').addEventListener('click', () => {
+      renderDrawerAccountAndSettings();
+      openSideDrawer();
+    });
+    document.getElementById('close-drawer-btn').addEventListener('click', closeSideDrawer);
+    document.getElementById('side-drawer-backdrop').addEventListener('click', closeSideDrawer);
+
+    function openAuthModal(mode = 'login', isRebind = false) {
+      state.authMode = mode;
+      const titleEl = document.getElementById('auth-modal-title');
+      const subEl = document.getElementById('auth-modal-subtitle');
+      const nameField = document.getElementById('auth-field-name');
+      const sportField = document.getElementById('auth-field-sport');
+      const tabLogin = document.getElementById('auth-tab-login');
+      const tabRegister = document.getElementById('auth-tab-register');
+      const submitBtn = document.getElementById('auth-submit-btn');
+      const errEl = document.getElementById('auth-error-msg');
+      errEl.classList.add('hidden');
+
+      const isRegister = mode === 'register';
+      nameField.classList.toggle('hidden', !isRegister);
+      sportField.classList.toggle('hidden', !isRegister);
+
+      if (isRegister) {
+        tabRegister.className = 'py-2 rounded-full text-[13px] font-bold bg-[#FF6B2B] text-white transition';
+        tabLogin.className = 'py-2 rounded-full text-[13px] font-semibold bg-transparent text-[#6B6B6B] transition';
+        titleEl.textContent = '註冊選手帳號';
+        subEl.textContent = '建立新帳號並自動綁定目前的復健進度';
+        submitBtn.textContent = '完成註冊並綁定';
+      } else {
+        tabLogin.className = 'py-2 rounded-full text-[13px] font-bold bg-[#FF6B2B] text-white transition';
+        tabRegister.className = 'py-2 rounded-full text-[13px] font-semibold bg-transparent text-[#6B6B6B] transition';
+        titleEl.textContent = isRebind ? '重新綁定選手帳號' : '登入選手帳號';
+        subEl.textContent = isRebind ? '輸入新的電子郵件與密碼以重新綁定帳號' : '登入帳號以同步個人復健等級與紀錄';
+        submitBtn.textContent = isRebind ? '確認重新綁定' : '立即登入';
+      }
+
+      document.getElementById('auth-modal').classList.remove('hidden');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+
+    document.getElementById('rebind-account-btn').addEventListener('click', () => {
+      closeSideDrawer();
+      openAuthModal('login', true);
+    });
+
+    document.getElementById('drawer-login-btn').addEventListener('click', () => {
+      closeSideDrawer();
+      openAuthModal('login', false);
+    });
+
+    document.getElementById('drawer-logout-btn').addEventListener('click', () => {
+      state.user = null;
+      renderDrawerAccountAndSettings();
+      showToast('已登出帳號');
+    });
+
+    document.getElementById('auth-tab-login').addEventListener('click', () => openAuthModal('login', true));
+    document.getElementById('auth-tab-register').addEventListener('click', () => openAuthModal('register', false));
+    document.getElementById('close-auth-modal-btn').addEventListener('click', closeAuthModal);
+    document.getElementById('auth-backdrop').addEventListener('click', closeAuthModal);
+
+    document.getElementById('auth-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = document.getElementById('auth-input-email').value.trim();
+      const password = document.getElementById('auth-input-password').value.trim();
+      const nameInput = document.getElementById('auth-input-name').value.trim();
+      const sportInput = document.getElementById('auth-input-sport').value.trim();
+      const errEl = document.getElementById('auth-error-msg');
+
+      if (!email || !email.includes('@')) {
+        errEl.textContent = '請輸入有效的電子郵件信箱';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (password.length < 4) {
+        errEl.textContent = '密碼長度至少需要 4 個字元';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      errEl.classList.add('hidden');
+      const derivedName = nameInput || email.split('@')[0] || '選手';
+      state.user = {
+        name: derivedName,
+        sport: sportInput || '專項復健訓練',
+        email
+      };
+      renderDrawerAccountAndSettings();
+      closeAuthModal();
+      showToast(`已綁定帳號：${state.user.name}`);
+    });
+
+    // 設定開關互動（含深色模式）
+    document.querySelectorAll('.setting-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.settingToggle;
+        state.settings[key] = !state.settings[key];
+        if (key === 'darkMode') {
+          applyThemeMode();
+          showToast(state.settings.darkMode ? '已開啟深色模式' : '已切換為亮色模式');
+        }
+        renderDrawerAccountAndSettings();
+      });
+    });
+
+    document.getElementById('reset-today-progress-btn').addEventListener('click', () => {
+      state.completedIds.clear();
+      renderToday();
+      closeSideDrawer();
+      showToast('已重置今日完成紀錄');
+    });
+
+    // ==================== 編輯課表（同強度/相鄰強度替換） ====================
+    function renderSwapModal() {
+      const lv = state.recommendedLevel;
+      const list = getActiveWorkouts(lv);
+      const titleEl = document.getElementById('swap-modal-title');
+      const subEl = document.getElementById('swap-modal-subtitle');
+      const bodyEl = document.getElementById('swap-panel-body');
+      bodyEl.innerHTML = '';
+
+      if (state.swappingSlotIndex === null) {
+        titleEl.textContent = '編輯今日課表';
+        subEl.textContent = `目前強度 Lv. ${lv} · 點選動作可替換為相近強度項目`;
+
+        list.forEach((item, idx) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.dataset.pickSlot = idx;
+          row.className = 'w-full text-left rounded-[18px] bg-[#F8F8F6] hover:bg-[#FFF3ED] border border-transparent hover:border-[#FFD6C2] p-3.5 flex items-center justify-between gap-3 transition';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-[15px] font-bold text-[#1E1E1E] truncate">${item.name}</div>
+              <div class="text-[12px] text-[#6B6B6B] truncate mt-0.5">${item.meta}</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-white text-[#E07A4B] border border-[#ECECE8] text-[12px] font-semibold shrink-0">替換</span>
+          `;
+          bodyEl.appendChild(row);
+        });
+      } else {
+        const targetItem = list[state.swappingSlotIndex];
+        titleEl.textContent = `替換「${targetItem.name}」`;
+        subEl.textContent = `可選同強度 Lv. ${lv} 或相鄰安全強度動作`;
+
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.id = 'back-to-slot-list';
+        backBtn.className = 'w-full text-left py-1.5 text-[13px] font-semibold text-[#FF6B2B] flex items-center gap-1.5 mb-1 active:opacity-75 transition';
+        backBtn.innerHTML = '<span>← 返回今日課表清單</span>';
+        bodyEl.appendChild(backBtn);
+
+        const candidates = getSimilarIntensityCandidates(lv, list);
+        if (candidates.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'rounded-[18px] bg-[#F8F8F6] p-4 text-[13px] text-[#6B6B6B] text-center';
+          empty.textContent = '目前相近強度動作皆已排入今日課表。';
+          bodyEl.appendChild(empty);
+        } else {
+          candidates.forEach((cand) => {
+            const opt = document.createElement('button');
+            opt.type = 'button';
+            opt.dataset.applyCandidate = cand.name;
+            opt.className = 'w-full text-left rounded-[18px] bg-[#F8F8F6] hover:bg-[#FFF3ED] border border-transparent hover:border-[#FFD6C2] p-3.5 flex items-center justify-between gap-3 transition';
+            opt.innerHTML = `
+              <div class="min-w-0">
+                <div class="text-[15px] font-bold text-[#1E1E1E] truncate">${cand.name}</div>
+                <div class="text-[12px] text-[#6B6B6B] truncate mt-0.5">${cand.focus} · ${cand.meta}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-[#FFF3ED] text-[#FF6B2B] text-[12px] font-semibold shrink-0">${cand.relationTag}</span>
+            `;
+            bodyEl.appendChild(opt);
+          });
+        }
+      }
+    }
+
+    function openSwapModal() {
+      state.swappingSlotIndex = null;
+      renderSwapModal();
+      document.getElementById('edit-workout-modal').classList.remove('hidden');
+    }
+
+    function closeSwapModal() {
+      state.swappingSlotIndex = null;
+      document.getElementById('edit-workout-modal').classList.add('hidden');
+    }
+
+    document.getElementById('edit-workout-btn').addEventListener('click', openSwapModal);
+    document.getElementById('close-swap-modal-btn').addEventListener('click', closeSwapModal);
+    document.getElementById('edit-workout-backdrop').addEventListener('click', closeSwapModal);
+
+    document.getElementById('reset-workout-btn').addEventListener('click', () => {
+      delete state.customWorkoutsByLevel[state.recommendedLevel];
+      state.swappingSlotIndex = null;
+      renderToday();
+      renderSwapModal();
+    });
+
+    document.getElementById('swap-panel-body').addEventListener('click', (e) => {
+      if (e.target.closest('#back-to-slot-list')) {
+        state.swappingSlotIndex = null;
+        renderSwapModal();
+        return;
+      }
+
+      const slotBtn = e.target.closest('[data-pick-slot]');
+      if (slotBtn) {
+        state.swappingSlotIndex = Number(slotBtn.dataset.pickSlot);
+        renderSwapModal();
+        return;
+      }
+
+      const candBtn = e.target.closest('[data-apply-candidate]');
+      if (candBtn && state.swappingSlotIndex !== null) {
+        const candName = candBtn.dataset.applyCandidate;
+        const lv = state.recommendedLevel;
+        const currentList = getActiveWorkouts(lv);
+        const candidates = getSimilarIntensityCandidates(lv, currentList);
+        const chosen = candidates.find((c) => c.name === candName);
+
+        if (chosen) {
+          const nextList = currentList.map((w) => ({ ...w }));
+          nextList[state.swappingSlotIndex] = {
+            ...chosen,
+            id: `w${lv}-custom-${state.swappingSlotIndex}-${Date.now()}`,
+            intensityLv: chosen.intensityLv
+          };
+          state.customWorkoutsByLevel[lv] = nextList;
+          state.swappingSlotIndex = null;
+          renderToday();
+          closeSwapModal();
+        }
+      }
+    });
+
+    // ==================== 分頁切換（今日 / 進度） ====================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const isToday = tab === 'today';
+
+      document.getElementById('tab-today').classList.toggle('hidden', !isToday);
+      document.getElementById('tab-progress').classList.toggle('hidden', isToday);
+
+      document.getElementById('header-title').textContent = isToday ? '今日' : '進度';
+      document.getElementById('header-subtitle').textContent = isToday ? '動態負荷與發炎保護課表' : 'Lv. 1–10 恢復階梯與發炎軌跡';
+
+      const navToday = document.getElementById('nav-today');
+      const navProgress = document.getElementById('nav-progress');
+
+      if (isToday) {
+        navToday.className = 'nav-tab-active flex flex-row items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#FFF0E8] text-[#FF6B2B] font-bold text-[14px] whitespace-nowrap transition';
+        navProgress.className = 'nav-tab-inactive flex flex-row items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-transparent text-[#6B6B6B] font-medium text-[14px] whitespace-nowrap transition';
+        renderToday();
+      } else {
+        navToday.className = 'nav-tab-inactive flex flex-row items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-transparent text-[#6B6B6B] font-medium text-[14px] whitespace-nowrap transition';
+        navProgress.className = 'nav-tab-active flex flex-row items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#FFF0E8] text-[#FF6B2B] font-bold text-[14px] whitespace-nowrap transition';
+        renderProgress();
+      }
+
+      document.getElementById('scroll-container').scrollTop = 0;
+    }
+
+    document.getElementById('nav-today').addEventListener('click', () => switchTab('today'));
+    document.getElementById('nav-progress').addEventListener('click', () => switchTab('progress'));
+
+    // ==================== 每日評估互動 ====================
+    const painSlider = document.getElementById('pain-slider');
+    const painBadge = document.getElementById('pain-badge');
+
+    painSlider.addEventListener('input', (e) => {
+      state.pain = Number(e.target.value);
+      painBadge.textContent = `${state.pain} / 10`;
+      renderToday();
+    });
+
+    document.querySelectorAll('.stiff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.stiffness = btn.dataset.val;
+        document.querySelectorAll('.stiff-btn').forEach((b) => {
+          const active = b.dataset.val === state.stiffness;
+          b.className = active
+            ? 'stiff-btn py-2.5 rounded-full text-[14px] font-semibold bg-[#FF6B2B] text-white transition'
+            : 'stiff-btn py-2.5 rounded-full text-[14px] font-medium bg-[#F6F6F4] text-[#4A4A4A] transition';
+        });
+        renderToday();
+      });
+    });
+
+    document.getElementById('hrv-card').addEventListener('click', () => {
+      state.hrvLow = !state.hrvLow;
+      const dot = document.getElementById('hrv-dot');
+      const statusText = document.getElementById('hrv-status-text');
+      if (state.hrvLow) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-[#FF6B2B] shrink-0';
+        statusText.className = 'text-[13px] font-bold text-[#FF6B2B] shrink-0';
+        statusText.textContent = 'HRV數值偏低';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-[#E07A4B] shrink-0';
+        statusText.className = 'text-[13px] font-bold text-[#E07A4B] shrink-0';
+        statusText.textContent = 'HRV數值正常';
+      }
+      renderToday();
+    });
+
+    // ==================== 課表勾選與全螢幕執行視窗（計時型 / 數次數型） ====================
+    let timerState = {
+      workout: null,
+      isRepMode: false,
+      currentSet: 1,
+      totalSeconds: 30,
+      remainingSeconds: 30,
+      running: false,
+      intervalId: null,
+      poseFrameIndex: 0,
+      poseIntervalId: null
+    };
+
+    const CIRCUMFERENCE = 2 * Math.PI * 94;
+
+    function renderPoseIllustration() {
+      const poseData = exercisePoses[timerState.workout.name] || exercisePoses['靜態靠牆微蹲'];
+      const svgWrap = document.getElementById('timer-pose-svg');
+      const cueEl = document.getElementById('timer-pose-cue');
+      svgWrap.innerHTML = poseData.frames[timerState.poseFrameIndex % poseData.frames.length];
+      cueEl.textContent = poseData.cue;
+    }
+
+    function startPoseAnimation() {
+      stopPoseAnimation();
+      timerState.poseFrameIndex = 0;
+      renderPoseIllustration();
+      timerState.poseIntervalId = setInterval(() => {
+        timerState.poseFrameIndex = (timerState.poseFrameIndex + 1) % 2;
+        renderPoseIllustration();
+      }, 1400);
+    }
+
+    function stopPoseAnimation() {
+      if (timerState.poseIntervalId) {
+        clearInterval(timerState.poseIntervalId);
+        timerState.poseIntervalId = null;
+      }
+    }
+
+    function updateTimerUI() {
+      document.getElementById('timer-set-badge').textContent = `第 ${timerState.currentSet} / ${timerState.workout.sets} 組`;
+
+      const setProgressWrap = document.getElementById('timer-set-progress');
+      setProgressWrap.innerHTML = '';
+      for (let i = 1; i <= timerState.workout.sets; i++) {
+        const bar = document.createElement('div');
+        bar.className = `h-1.5 flex-1 rounded-full transition-colors duration-300 ${
+          i <= timerState.currentSet ? 'bg-[#FF6B2B]' : 'bg-[#E5E5E0]'
+        }`;
+        setProgressWrap.appendChild(bar);
+      }
+
+      const ringWrapper = document.getElementById('timer-ring-wrapper');
+      const repsWrapper = document.getElementById('reps-target-wrapper');
+      const toggleBtn = document.getElementById('toggle-timer-btn');
+      const completeBtn = document.getElementById('complete-set-btn');
+
+      if (timerState.isRepMode) {
+        ringWrapper.classList.add('hidden');
+        repsWrapper.classList.remove('hidden');
+        toggleBtn.classList.add('hidden');
+
+        document.getElementById('reps-count-number').textContent = timerState.workout.reps || 10;
+        document.getElementById('reps-pace-note').textContent = timerState.workout.paceNote || '每次 3 秒緩慢控制下降';
+
+        completeBtn.className = 'w-full py-3.5 rounded-full bg-[#FF6B2B] text-white text-[16px] font-bold shadow-[0_6px_18px_rgba(255,107,43,0.3)] active:scale-[0.99] transition';
+      } else {
+        ringWrapper.classList.remove('hidden');
+        repsWrapper.classList.add('hidden');
+        toggleBtn.classList.remove('hidden');
+
+        document.getElementById('timer-seconds').textContent = timerState.remainingSeconds;
+        toggleBtn.textContent = timerState.running ? '暫停計時' : '開始計時';
+
+        completeBtn.className = 'w-full py-3 rounded-full bg-white text-[#1E1E1E] border border-[#E5E5E0] text-[15px] font-semibold active:scale-[0.99] transition';
+
+        const ratio = timerState.remainingSeconds / timerState.totalSeconds;
+        const offset = CIRCUMFERENCE * (1 - ratio);
+        document.getElementById('timer-ring').style.strokeDashoffset = offset;
+      }
+    }
+
+    function stopTimerInterval() {
+      if (timerState.intervalId) {
+        clearInterval(timerState.intervalId);
+        timerState.intervalId = null;
+      }
+      timerState.running = false;
+    }
+
+    function openTimer(workout) {
+      stopTimerInterval();
+      const repMode = isRepBasedWorkout(workout);
+      const sec = workout.seconds || 30;
+      timerState = {
+        workout,
+        isRepMode: repMode,
+        currentSet: 1,
+        totalSeconds: sec,
+        remainingSeconds: sec,
+        running: false,
+        intervalId: null,
+        poseFrameIndex: 0,
+        poseIntervalId: null
+      };
+      document.getElementById('timer-title').textContent = workout.name;
+      document.getElementById('timer-desc').textContent = workout.focus;
+      updateTimerUI();
+      startPoseAnimation();
+      document.getElementById('timer-modal').classList.remove('hidden');
+    }
+
+    function closeTimer() {
+      stopTimerInterval();
+      stopPoseAnimation();
+      document.getElementById('timer-modal').classList.add('hidden');
+    }
+
+    document.getElementById('workout-list').addEventListener('click', (e) => {
+      const checkBtn = e.target.closest('[data-check]');
+      if (checkBtn) {
+        const id = checkBtn.dataset.check;
+        if (state.completedIds.has(id)) {
+          state.completedIds.delete(id);
+        } else {
+          state.completedIds.add(id);
+        }
+        renderToday();
+        return;
+      }
+
+      const playBtn = e.target.closest('[data-play-idx]');
+      if (playBtn) {
+        const idx = Number(playBtn.dataset.playIdx);
+        const list = getActiveWorkouts(state.recommendedLevel);
+        const found = list[idx];
+        if (found) openTimer(found);
+      }
+    });
+
+    document.getElementById('close-timer-btn').addEventListener('click', closeTimer);
+
+    document.getElementById('toggle-timer-btn').addEventListener('click', () => {
+      if (timerState.isRepMode) return;
+      if (timerState.running) {
+        stopTimerInterval();
+        updateTimerUI();
+      } else {
+        if (timerState.remainingSeconds <= 0) {
+          timerState.remainingSeconds = timerState.totalSeconds;
+        }
+        timerState.running = true;
+        updateTimerUI();
+        timerState.intervalId = setInterval(() => {
+          timerState.remainingSeconds -= 1;
+          if (timerState.remainingSeconds <= 0) {
+            timerState.remainingSeconds = 0;
+            stopTimerInterval();
+            if (state.settings.timerFeedback && navigator.vibrate) {
+              try { navigator.vibrate(180); } catch (e) {}
+            }
+          }
+          updateTimerUI();
+        }, 1000);
+      }
+    });
+
+    document.getElementById('complete-set-btn').addEventListener('click', () => {
+      stopTimerInterval();
+      if (timerState.currentSet < timerState.workout.sets) {
+        timerState.currentSet += 1;
+        timerState.remainingSeconds = timerState.totalSeconds;
+        updateTimerUI();
+      } else {
+        state.completedIds.add(timerState.workout.id);
+        closeTimer();
+        renderToday();
+      }
+    });
+
+    // 初始化渲染
+    applyThemeMode();
+    renderHeader();
+    renderToday();
+    renderProgress();
+    renderDrawerAccountAndSettings();
+  </script>
+</body>
+</html>
